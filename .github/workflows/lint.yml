@@ -1,0 +1,39 @@
+name: golangci-lint
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  # ジョブ名はルールセットの必須チェック (lint) と合わせる
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Extract Go version
+        id: go-version
+        run: echo "version=$(grep 'go = ' mise.toml | cut -d '"' -f 2)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version: ${{ steps.go-version.outputs.version }}
+          cache: false
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9.3.0
+
+      # Windows 専用のスキャナ (scan_windows.go) も検査する。
+      # matrix にするとジョブ名が "lint (windows)" になり必須チェックと合わなくなるので、同じジョブで実行する。
+      - name: Run golangci-lint (windows)
+        uses: golangci/golangci-lint-action@v9.3.0
+        env:
+          GOOS: windows

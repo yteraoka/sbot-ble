@@ -11,6 +11,7 @@ import (
 // DeviceType は Service Data 上の Color Bulb のデバイス種別。
 const DeviceType = 'u'
 
+// 色温度 (K) の範囲。
 const (
 	MinColorTemp = 2700
 	MaxColorTemp = 6500
@@ -30,27 +31,46 @@ func withPrefix(b ...byte) []byte {
 	return append(append([]byte{}, cmdPrefix...), b...)
 }
 
-func clamp(v, lo, hi int) int {
-	return max(lo, min(v, hi))
+// levelByte は明るさを 0〜100 に収めて 1 バイトにする。
+func levelByte(level int) byte {
+	if level <= 0 {
+		return 0
+	}
+	if level >= 100 {
+		return 100
+	}
+	return byte(level)
 }
 
-// CmdBrightness: 57 0F 47 01 14 <level 0-100>
+// kelvinBytes は色温度を範囲内に収めて 2 バイト (big endian) にする。
+func kelvinBytes(kelvin int) (hi, lo byte) {
+	k := uint16(MinColorTemp)
+	switch {
+	case kelvin >= MaxColorTemp:
+		k = MaxColorTemp
+	case kelvin > MinColorTemp:
+		k = uint16(kelvin)
+	}
+	return byte(k >> 8), byte(k & 0xFF)
+}
+
+// CmdBrightness は明るさ (0〜100) を変えるコマンド: 57 0F 47 01 14 <level>
 func CmdBrightness(level int) []byte {
-	return withPrefix(0x14, byte(clamp(level, 0, 100)))
+	return withPrefix(0x14, levelByte(level))
 }
 
-// CmdColor: 57 0F 47 01 12 <level> <R> <G> <B>
+// CmdColor は明るさと RGB を変えるコマンド: 57 0F 47 01 12 <level> <R> <G> <B>
 func CmdColor(level int, r, g, b uint8) []byte {
-	return withPrefix(0x12, byte(clamp(level, 0, 100)), r, g, b)
+	return withPrefix(0x12, levelByte(level), r, g, b)
 }
 
-// CmdColorTemp: 57 0F 47 01 13 <level> <kelvin(2byte, big endian)>
+// CmdColorTemp は明るさと色温度を変えるコマンド: 57 0F 47 01 13 <level> <kelvin 2byte big endian>
 //
 // 公式ドキュメントには kelvin のエンコードが明記されていないため、
 // pySwitchbot (Home Assistant) の実装に合わせて 2 バイト big endian としている。
 func CmdColorTemp(level, kelvin int) []byte {
-	k := uint16(clamp(kelvin, MinColorTemp, MaxColorTemp))
-	return withPrefix(0x13, byte(clamp(level, 0, 100)), byte(k>>8), byte(k))
+	hi, lo := kelvinBytes(kelvin)
+	return withPrefix(0x13, levelByte(level), hi, lo)
 }
 
 // Adv はアドバタイズ (Manufacturer Data) から読み取れる状態。

@@ -19,7 +19,7 @@ Commands:
   on         <MAC|all>                    点灯
   off        <MAC|all>                    消灯
   toggle     <MAC|all>                    点灯/消灯を切り替え
-  brightness <MAC|all> <0-100>            明るさ (%%)
+  brightness <MAC|all> <0-100>            明るさ (%)
   color      <MAC|all> <R> <G> <B> [明るさ]  RGB (各 0-255)
   temp       <MAC|all> <2700-6500> [明るさ]  色温度 (K)
 
@@ -32,7 +32,7 @@ func runBulb(opts *options, args []string) error {
 	fs := flag.NewFlagSet("sbot-ble bulb", flag.ContinueOnError)
 	opts.register(fs)
 	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), bulbUsage)
+		_, _ = fmt.Fprint(fs.Output(), bulbUsage)
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -85,12 +85,12 @@ func runBulb(opts *options, args []string) error {
 		if len(rest) < 3 {
 			return usageErr()
 		}
-		r, g, b := mustInt(rest[0], 0, 255), mustInt(rest[1], 0, 255), mustInt(rest[2], 0, 255)
+		r, g, b := mustUint8(rest[0]), mustUint8(rest[1]), mustUint8(rest[2])
 		if len(rest) > 3 {
 			mustInt(rest[3], 0, 100)
 		}
 		build = func(d *switchbot.Device) []byte {
-			return bulb.CmdColor(brightnessOr(d, 3), uint8(r), uint8(g), uint8(b))
+			return bulb.CmdColor(brightnessOr(d, 3), r, g, b)
 		}
 	case "temp":
 		if len(rest) < 1 {
@@ -184,6 +184,15 @@ func findBulbs(opts *options, target string) ([]*switchbot.Device, error) {
 		return nil, fmt.Errorf("対象の電球が見つかりません: %s (先に \"sbot-ble bulb scan\" で確認してください)", target)
 	}
 	return devs, nil
+}
+
+// mustUint8 は 0〜255 の整数を読む。範囲外なら使い方の誤りとして終了する。
+func mustUint8(s string) uint8 {
+	v := mustInt(s, 0, 255)
+	if v < 0 || v > 255 {
+		return 0 // mustInt で終了しているので到達しない
+	}
+	return uint8(v)
 }
 
 func mustInt(s string, lo, hi int) int {

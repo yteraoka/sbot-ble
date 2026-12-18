@@ -72,7 +72,7 @@ func run(args []string) error {
 	fs := flag.NewFlagSet("sbot-ble", flag.ContinueOnError)
 	opts.register(fs)
 	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), usage)
+		_, _ = fmt.Fprint(fs.Output(), usage)
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
