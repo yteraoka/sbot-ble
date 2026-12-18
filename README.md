@@ -9,14 +9,32 @@ SwitchBot のクラウド API やトークンは使わず、近くにあるデ�
 
 ## インストール
 
+### Homebrew (macOS / Linux)
+
+```sh
+brew install --cask yteraoka/cask/sbot-ble
+```
+
+### mise
+
+```sh
+mise use -g github:yteraoka/sbot-ble
+```
+
+### バイナリ
+
+[Releases](https://github.com/yteraoka/sbot-ble/releases) から OS に合ったアーカイブをダウンロードしてください。Windows 版は zip です。
+
+### ソースから
+
 ```sh
 go install github.com/yteraoka/sbot-ble@latest
 ```
 
-Windows 用バイナリは Linux / WSL からクロスコンパイルできます。
+macOS 版は cgo が必要なため Mac 上でビルドしてください。Windows / Linux 版は cgo なしでクロスコンパイルできます。
 
 ```sh
-GOOS=windows GOARCH=amd64 go build -o sbot-ble.exe .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o sbot-ble.exe .
 ```
 
 ### 動作環境
@@ -25,7 +43,7 @@ GOOS=windows GOARCH=amd64 go build -o sbot-ble.exe .
 |---|---|
 | Windows 10 / 11 | Bluetooth LE 対応のアダプタが必要 |
 | Linux | BlueZ (`bluetoothd`) が動いていること。Raspberry Pi でも動作 |
-| macOS | cgo が必要なため Mac 上でビルドしてください。初回実行時に Bluetooth の利用許可を求められます |
+| macOS | 初回実行時に、ターミナルアプリへの Bluetooth の利用許可を求められます |
 
 WSL2 からは Bluetooth アダプタが見えないため、Windows 用バイナリを使ってください。
 

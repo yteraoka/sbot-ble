@@ -1,0 +1,81 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+# https://goreleaser.com
+#
+# macOS 版は CoreBluetooth を使うため cgo が必要。
+# そのため GoReleaser は macOS ランナーで動かし、
+# Linux / Windows 版は cgo なしでクロスビルドする。
+
+version: 2
+
+builds:
+  - id: linux-windows
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+  - id: darwin
+    env:
+      - CGO_ENABLED=1
+    goos:
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: 'checksums.txt'
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+
+homebrew_casks:
+  - repository:
+      owner: yteraoka
+      name: homebrew-cask
+      token: "{{ .Env.GITHUB_TOKEN }}"
+      pull_request:
+        enabled: false
+    description: "Bluetooth で SwitchBot デバイスを直接操作するコマンド"
+    homepage: "https://github.com/yteraoka/sbot-ble"
+    # 署名していないバイナリのため、macOS では quarantine 属性を外す。
+    # Homebrew の postflight_steps は宣言的な手順のみ書ける (Ruby は不可)。
+    # {{staged_path}} は Homebrew がインストール時に展開するトークンなので、
+    # GoReleaser のテンプレートとして解釈されないようにエスケープしている。
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{staged_path}}" }}/{{ .ProjectName }}"], must_succeed: false
+          end
+
+release:
+  footer: >-
+
+    ---
+
+    Released by [GoReleaser](https://github.com/goreleaser/goreleaser).
