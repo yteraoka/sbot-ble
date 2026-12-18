@@ -1,11 +1,9 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"os"
-	"strconv"
 
 	"github.com/yteraoka/sbot-ble/internal/bulb"
 	"github.com/yteraoka/sbot-ble/internal/switchbot"
@@ -106,100 +104,36 @@ func runBulb(opts *options, args []string) error {
 		return usageErr()
 	}
 
-	targets, err := findBulbs(opts, target)
+	targets, err := findDevices(opts, bulbKind, target)
 	if err != nil {
 		return err
 	}
-
-	failed := 0
-	for _, d := range targets {
+	return forEach(targets, bulbKind, func(d *switchbot.Device) (string, error) {
 		raw, err := switchbot.Request(d, build(d), opts.timeout)
-		if err == nil {
-			var st bulb.State
-			if st, err = bulb.ParseResponse(raw); err == nil {
-				fmt.Printf("%s: %s\n", d.MAC(), st)
-				continue
-			}
+		if err != nil {
+			return "", err
 		}
-		fmt.Fprintf(os.Stderr, "%s: error: %v\n", d.MAC(), err)
-		failed++
-	}
-	if failed > 0 {
-		return fmt.Errorf("%d 台の電球で失敗しました", failed)
-	}
-	return nil
+		st, err := bulb.ParseResponse(raw)
+		if err != nil {
+			return "", err
+		}
+		return st.String(), nil
+	})
 }
 
-func isBulb(d *switchbot.Device) bool { return d.Type == bulb.DeviceType }
+var bulbKind = deviceKind{typ: bulb.DeviceType, cmd: "bulb", label: "電球"}
 
 func bulbScan(opts *options) error {
-	if err := switchbot.Enable(); err != nil {
-		return err
-	}
-	devs, err := switchbot.Scan(switchbot.ScanOptions{
-		Timeout: opts.scan,
-		Filter:  isBulb,
-		Debug:   opts.debugWriter(),
-	})
+	devs, err := scanDevices(opts, bulbKind)
 	if err != nil {
 		return err
-	}
-	if len(devs) == 0 {
-		return errors.New("電球が見つかりませんでした (-debug で受信内容を確認できます)")
 	}
 	for _, d := range devs {
-		line := fmt.Sprintf("%s  rssi=%d", d.MAC(), d.RSSI)
+		state := ""
 		if adv, ok := bulb.ParseAdv(d.ManufacturerData); ok {
-			line += "  " + adv.String()
+			state = adv.String()
 		}
-		if d.Name != "" {
-			line += "  name=" + d.Name
-		}
-		fmt.Println(line)
+		fmt.Println(scanLine(d, state))
 	}
 	return nil
-}
-
-// findBulbs は target (MAC または "all") に該当する電球を探す。
-func findBulbs(opts *options, target string) ([]*switchbot.Device, error) {
-	if err := switchbot.Enable(); err != nil {
-		return nil, err
-	}
-	match := func(d *switchbot.Device) bool {
-		return isBulb(d) && (target == "all" || d.Matches(target))
-	}
-	so := switchbot.ScanOptions{
-		Timeout: opts.scan,
-		Filter:  match,
-		Debug:   opts.debugWriter(),
-	}
-	if target != "all" {
-		so.Done = match // 目的の電球が見つかったらすぐ打ち切る
-	}
-	devs, err := switchbot.Scan(so)
-	if err != nil {
-		return nil, err
-	}
-	if len(devs) == 0 {
-		return nil, fmt.Errorf("対象の電球が見つかりません: %s (先に \"sbot-ble bulb scan\" で確認してください)", target)
-	}
-	return devs, nil
-}
-
-// mustUint8 は 0〜255 の整数を読む。範囲外なら使い方の誤りとして終了する。
-func mustUint8(s string) uint8 {
-	v := mustInt(s, 0, 255)
-	if v < 0 || v > 255 {
-		return 0 // mustInt で終了しているので到達しない
-	}
-	return uint8(v)
-}
-
-func mustInt(s string, lo, hi int) int {
-	v, err := strconv.Atoi(s)
-	if err != nil || v < lo || v > hi {
-		fmt.Fprintf(os.Stderr, "error: 値 %q は %d〜%d の整数で指定してください\n", s, lo, hi)
-		os.Exit(2)
-	}
-	return v
 }
