@@ -48,6 +48,7 @@ const usage = `Usage: sbot-ble [flags] <device> <command> [args]
 
 Devices:
   bulb      スマート電球 (Color Bulb)
+  bot       ボタンを押す Bot
   version   バージョンを表示
 
 "sbot-ble <device> -h" で各デバイスのコマンドを表示します。
@@ -86,6 +87,8 @@ func run(args []string) error {
 	switch fs.Arg(0) {
 	case "bulb":
 		return runBulb(&opts, fs.Args()[1:])
+	case "bot":
+		return runBot(&opts, fs.Args()[1:])
 	case "version":
 		fmt.Println(getVersion())
 		return nil

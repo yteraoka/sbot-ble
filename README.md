@@ -5,7 +5,8 @@ SwitchBot のクラウド API やトークンは使わず、近くにあるデ�
 
 現在対応しているデバイス:
 
-- スマート電球 (Color Bulb)
+- スマート電球 (Color Bulb): `sbot-ble bulb`
+- ボタンを押す Bot: `sbot-ble bot`
 
 ## インストール
 
@@ -49,6 +50,8 @@ WSL2 からは Bluetooth アダプタが見えないため、Windows 用バイ�
 
 ## 使い方
 
+### 電球
+
 ```sh
 sbot-ble bulb scan                              # 近くの電球を一覧表示
 sbot-ble bulb status all                        # 状態を取得
@@ -60,6 +63,26 @@ sbot-ble bulb color AA:BB:CC:DD:EE:FF 255 0 0   # 赤 (明るさは現在の値)
 sbot-ble bulb color AA:BB:CC:DD:EE:FF 0 0 255 50  # 青・明るさ 50%
 sbot-ble bulb temp  AA:BB:CC:DD:EE:FF 3000 80   # 3000K・明るさ 80%
 ```
+
+### Bot
+
+```sh
+sbot-ble bot scan                       # 近くの Bot を一覧表示
+sbot-ble bot status all                 # バッテリー・ファームウェア・モードを取得
+sbot-ble bot press AA:BB:CC:DD:EE:FF    # 押す (押すモード)
+sbot-ble bot on  AA:BB:CC:DD:EE:FF      # ON にする (スイッチモード)
+sbot-ble bot off AA:BB:CC:DD:EE:FF      # OFF にする (スイッチモード)
+```
+
+`press` は押すモード、`on` / `off` はスイッチモードの Bot で使います。モードは SwitchBot アプリで切り替えます。
+
+アプリで Bot にパスワードを設定している場合は、`-password` か環境変数 `SBOT_BLE_BOT_PASSWORD` で指定します。シェルの履歴に残したくない場合は環境変数を使ってください。
+
+```sh
+SBOT_BLE_BOT_PASSWORD=xxxx sbot-ble bot press AA:BB:CC:DD:EE:FF
+```
+
+### 共通
 
 `<MAC>` には `scan` で表示された MAC アドレスを指定します。`all` を指定すると、スキャンで見つかった電球すべてが対象になります。
 
@@ -82,17 +105,18 @@ sbot-ble bulb -debug -scan 10s scan
 ```
 
 - `[debug]` の行が出ない: SwitchBot の電波を受信できていません。Bluetooth がオンか、デバイスとの距離を確認してください
-- `type='u'` の行があれば Color Bulb です
+- `type='u'` の行があれば Color Bulb、`type='H'` の行があれば Bot です
 
 ## セキュリティ上の注意
 
-SwitchBot の電球は BLE での操作に認証がありません。電波が届く範囲にいれば誰でも操作できます。
+SwitchBot の電球と、パスワードを設定していない Bot は、BLE での操作に認証がありません。電波が届く範囲にいれば誰でも操作できます。Bot は SwitchBot アプリでパスワードを設定できます。
 
 ## 実装メモ
 
 - プロトコル仕様: [OpenWonderLabs/SwitchBotAPI-BLE](https://github.com/OpenWonderLabs/SwitchBotAPI-BLE/blob/latest/devicetypes/colorbulb.md)
 - BLE ライブラリ: [tinygo.org/x/bluetooth](https://github.com/tinygo-org/bluetooth)
 - Windows ではライブラリが Service Data を返さないため、スキャンだけ WinRT の `BluetoothLEAdvertisementWatcher` を直接使っています (`internal/switchbot/scan_windows.go`)
+- Bot のパスワード付きコマンドの形式 (`57 1x` + パスワードの CRC32) は公式ドキュメントに記載がないため、pySwitchbot に合わせています
 - 色温度コマンドの値の表し方は公式ドキュメントに記載がないため、[pySwitchbot](https://github.com/sblibs/pySwitchbot) に合わせて kelvin を 2 バイト big endian で送っています
 
 ## License
