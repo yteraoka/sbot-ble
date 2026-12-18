@@ -7,6 +7,7 @@ package switchbot
 // Service Data は Advertisement.DataSections (AD type 0x16) から読む。
 
 import (
+	"encoding/binary"
 	"fmt"
 	"syscall"
 	"unsafe"
@@ -46,7 +47,7 @@ func rawScan(stop <-chan struct{}, cb func(advEvent)) error {
 	if err != nil {
 		return err
 	}
-	defer watcher.RemoveReceived(recvToken)
+	defer func() { _ = watcher.RemoveReceived(recvToken) }()
 
 	stoppedGUID := winrt.ParameterizedInstanceGUID(
 		foundation.GUIDTypedEventHandler,
@@ -61,7 +62,7 @@ func rawScan(stop <-chan struct{}, cb func(advEvent)) error {
 	if err != nil {
 		return err
 	}
-	defer watcher.RemoveStopped(stopToken)
+	defer func() { _ = watcher.RemoveStopped(stopToken) }()
 
 	if err := watcher.Start(); err != nil {
 		return fmt.Errorf("start watcher: %w", err)
@@ -81,9 +82,9 @@ func rawScan(stop <-chan struct{}, cb func(advEvent)) error {
 func eventFromArgs(args *advertisement.BluetoothLEAdvertisementReceivedEventArgs) advEvent {
 	raw, _ := args.GetBluetoothAddress()
 	var addr bluetooth.Address
-	for i := range addr.MAC { // tinygo と同じ並び (little endian)
-		addr.MAC[i] = byte(raw >> (8 * i))
-	}
+	var le [8]byte // tinygo と同じ並び (little endian)
+	binary.LittleEndian.PutUint64(le[:], raw)
+	copy(addr.MAC[:], le[:6])
 	rssi, _ := args.GetRawSignalStrengthInDBm()
 	ev := advEvent{Address: addr, RSSI: rssi}
 
@@ -145,11 +146,12 @@ func dataSectionBytes(sec *advertisement.BluetoothLEAdvertisementDataSection) []
 		return nil
 	}
 	defer itf.Release()
-	vtbl := (*dataSectionVtbl)(unsafe.Pointer(itf.RawVTable))
+	// WinRT の vtable を直接呼ぶため unsafe が必要。
+	vtbl := (*dataSectionVtbl)(unsafe.Pointer(itf.RawVTable)) //nolint:gosec // G103: WinRT vtable の参照
 	var buf *streams.IBuffer
 	hr, _, _ := syscall.SyscallN(vtbl.GetData,
-		uintptr(unsafe.Pointer(itf)),
-		uintptr(unsafe.Pointer(&buf)))
+		uintptr(unsafe.Pointer(itf)),  //nolint:gosec // G103: COM の this ポインタ
+		uintptr(unsafe.Pointer(&buf))) //nolint:gosec // G103: out 引数
 	if hr != 0 || buf == nil {
 		return nil
 	}

@@ -29,7 +29,7 @@ func Request(dev *Device, cmd []byte, timeout time.Duration) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
 	}
-	defer conn.Disconnect()
+	defer func() { _ = conn.Disconnect() }()
 
 	services, err := conn.DiscoverServices(nil)
 	if err != nil {

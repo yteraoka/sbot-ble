@@ -33,7 +33,7 @@ var (
 // Enable は Bluetooth アダプタを有効化する。最初に一度呼ぶ。
 func Enable() error {
 	if err := adapter.Enable(); err != nil {
-		return fmt.Errorf("Bluetooth アダプタを有効化できません: %w", err)
+		return fmt.Errorf("アダプタ (Bluetooth) を有効化できません: %w", err)
 	}
 	return nil
 }
@@ -139,7 +139,7 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 			}
 			if lastDump[key] != d {
 				lastDump[key] = d
-				fmt.Fprintf(opts.Debug, "[debug] %s rssi=%d %s\n", key, ev.RSSI, d)
+				_, _ = fmt.Fprintf(opts.Debug, "[debug] %s rssi=%d %s\n", key, ev.RSSI, d)
 			}
 		}
 
