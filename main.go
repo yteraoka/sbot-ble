@@ -25,6 +25,8 @@ type options struct {
 	debug   bool
 	// debugAll は SwitchBot 以外のアドバタイズも表示する。
 	debugAll bool
+	// scanSet はデバイス名より前で -scan が指定されたか。
+	scanSet bool
 }
 
 func defaultOptions() options {
@@ -85,6 +87,11 @@ func run(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "scan" {
+			opts.scanSet = true
+		}
+	})
 	if fs.NArg() == 0 {
 		fs.Usage()
 		return errUsage

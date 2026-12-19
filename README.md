@@ -134,7 +134,7 @@ AA:BB:CC:DD:EE:FF  rssi=-70  motion=yes last_motion=3s ago light=bright battery=
 
 | フラグ | 既定値 | 説明 |
 |---|---|---|
-| `-scan` | `5s` | スキャン時間。MAC を指定した場合は見つかった時点で打ち切ります |
+| `-scan` | `5s` (`meter` と `motion` は `30s`) | スキャン時間。MAC を指定した場合は見つかった時点で打ち切ります |
 | `-timeout` | `10s` | 接続・応答待ちのタイムアウト |
 | `-debug` | `false` | 受信した SwitchBot のアドバタイズを stderr に表示 |
 | `-debug-all` | `false` | SwitchBot 以外も含め、受信したすべてのアドバタイズを stderr に表示 |
@@ -152,6 +152,8 @@ sbot-ble bulb -debug -scan 10s scan
 
 - `[debug]` の行が出ない: SwitchBot の電波を受信できていません。Bluetooth がオンか、デバイスとの距離を確認してください
 - `type=` の値でデバイスの種類がわかります
+- 最後に受信数の集計が表示されます。全体の件数が 0 か極端に少なければ PC 側でスキャンできていません。全体は多いのに目的のデバイスだけ少なければ、そのデバイスの電波が届きにくい状態です
+- 温湿度計や人感センサーは電池で動くため発信の間隔が長く、電球などより見つかりにくいです。見つからないときは `-scan` を長くしてください
 - 目的のデバイスの MAC が出てこない: `-debug-all` で SwitchBot 以外の形式も含めて表示し、その MAC を探してください。SwitchBot 以外の形式の行には `other` と付きます
 
 ```sh

@@ -31,7 +31,14 @@ type sensor struct {
 	model func(*switchbot.Device) string
 }
 
+// sensorScan はセンサーの既定のスキャン時間。電池で動くセンサーは発信の間隔が長く、
+// 5 秒では取りこぼすことが多いので長めにする。MAC を指定すれば値が読めた時点で終わる。
+const sensorScan = 30 * time.Second
+
 func runSensor(opts *options, s sensor, args []string) error {
+	if !opts.scanSet {
+		opts.scan = sensorScan
+	}
 	fs := flag.NewFlagSet("sbot-ble "+s.kind.cmd, flag.ContinueOnError)
 	opts.register(fs)
 	jsonOut := fs.Bool("json", false, "1 台 1 行の JSON で出力")

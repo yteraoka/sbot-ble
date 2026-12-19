@@ -123,3 +123,26 @@ func TestScanDebugAll(t *testing.T) {
 		}
 	}
 }
+
+// デバッグの集計に SwitchBot のデバイスごとの受信件数が出ること。
+func TestScanDebugSummary(t *testing.T) {
+	fakeScan(t, []advEvent{
+		mfrEvent(0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff),
+		svcEvent('T', 0x00),
+		svcEvent('T', 0x00),
+		{Address: testAddr}, // SwitchBot 以外
+	})
+	var buf strings.Builder
+	if _, err := Scan(ScanOptions{Timeout: 10 * time.Millisecond, Debug: &buf}); err != nil {
+		t.Fatal(err)
+	}
+	got := buf.String()
+	for _, want := range []string{
+		"[debug] 受信したアドバタイズ: 全体 4 件 (1 台), SwitchBot 3 件 (1 台)\n",
+		"[debug]   00:00:00:00:00:00 aa:bb:cc:dd:ee:ff type='T' 3 件\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output does not contain %q:\n%s", want, got)
+		}
+	}
+}

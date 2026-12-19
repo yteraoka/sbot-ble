@@ -114,10 +114,11 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 		found    = map[string]*Device{}
 		lastDump = map[string]string{}
 		// デバッグ用の集計: 受信したアドバタイズの数と送信元アドレス
-		total, related  = 0, 0
-		addrs, relAddrs = map[string]bool{}, map[string]bool{}
-		once            sync.Once
-		stopCh          = make(chan struct{})
+		total, related = 0, 0
+		addrs          = map[string]bool{}
+		relCounts      = map[string]int{}
+		once           sync.Once
+		stopCh         = make(chan struct{})
 	)
 	stop := func() { once.Do(func() { close(stopCh) }) }
 	if opts.Timeout > 0 {
@@ -167,7 +168,7 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 			return
 		}
 		related++
-		relAddrs[key] = true
+		relCounts[key]++
 
 		if opts.Debug != nil {
 			d := fmt.Sprintf("name=%q svc=%x mfr=%x", ev.Name, svc, mfr)
@@ -211,7 +212,16 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 	defer mu.Unlock()
 	if opts.Debug != nil {
 		_, _ = fmt.Fprintf(opts.Debug, "[debug] 受信したアドバタイズ: 全体 %d 件 (%d 台), SwitchBot %d 件 (%d 台)\n",
-			total, len(addrs), related, len(relAddrs))
+			total, len(addrs), related, len(relCounts))
+		keys := make([]string, 0, len(relCounts))
+		for k := range relCounts {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			d := found[k]
+			_, _ = fmt.Fprintf(opts.Debug, "[debug]   %s %s type=%q %d 件\n", k, d.MAC(), d.Type, relCounts[k])
+		}
 	}
 	var devs []*Device
 	for _, d := range found {
