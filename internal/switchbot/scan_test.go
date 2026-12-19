@@ -114,9 +114,9 @@ func TestScanDebugAll(t *testing.T) {
 			t.Errorf("all=%v: got %d devices", all, len(devs))
 		}
 		got := buf.String()
-		want := ""
+		want := "[debug] 受信したアドバタイズ: 全体 1 件 (1 台), SwitchBot 0 件 (0 台)\n"
 		if all {
-			want = `[debug] 00:00:00:00:00:00 rssi=0 name="x" other mfr[004c]=0102` + "\n"
+			want = `[debug] 00:00:00:00:00:00 rssi=0 name="x" other mfr[004c]=0102` + "\n" + want
 		}
 		if got != want {
 			t.Errorf("all=%v: got %q, want %q", all, got, want)

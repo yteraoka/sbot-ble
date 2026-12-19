@@ -113,8 +113,11 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 		mu       sync.Mutex
 		found    = map[string]*Device{}
 		lastDump = map[string]string{}
-		once     sync.Once
-		stopCh   = make(chan struct{})
+		// デバッグ用の集計: 受信したアドバタイズの数と送信元アドレス
+		total, related  = 0, 0
+		addrs, relAddrs = map[string]bool{}, map[string]bool{}
+		once            sync.Once
+		stopCh          = make(chan struct{})
 	)
 	stop := func() { once.Do(func() { close(stopCh) }) }
 	if opts.Timeout > 0 {
@@ -135,24 +138,26 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 
 	err := scanFunc(stopCh, func(ev advEvent) {
 		var svc, mfr []byte
-		related := false
+		isSwitchBot := false
 		for _, sd := range ev.ServiceData {
 			for _, u := range serviceDataUUIDs {
 				if sd.UUID == u {
-					svc, related = sd.Data, true
+					svc, isSwitchBot = sd.Data, true
 				}
 			}
 		}
 		for _, md := range ev.ManufacturerData {
 			if md.CompanyID == CompanyID {
-				mfr, related = md.Data, true
+				mfr, isSwitchBot = md.Data, true
 			}
 		}
 		key := ev.Address.String()
-		if !related {
+		mu.Lock()
+		defer mu.Unlock()
+		total++
+		addrs[key] = true
+		if !isSwitchBot {
 			if opts.Debug != nil && opts.DebugAll {
-				mu.Lock()
-				defer mu.Unlock()
 				d := fmt.Sprintf("name=%q other%s", ev.Name, formatAdv(ev))
 				if lastDump[key] != d {
 					lastDump[key] = d
@@ -161,9 +166,8 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 			}
 			return
 		}
-
-		mu.Lock()
-		defer mu.Unlock()
+		related++
+		relAddrs[key] = true
 
 		if opts.Debug != nil {
 			d := fmt.Sprintf("name=%q svc=%x mfr=%x", ev.Name, svc, mfr)
@@ -205,6 +209,10 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 
 	mu.Lock()
 	defer mu.Unlock()
+	if opts.Debug != nil {
+		_, _ = fmt.Fprintf(opts.Debug, "[debug] 受信したアドバタイズ: 全体 %d 件 (%d 台), SwitchBot %d 件 (%d 台)\n",
+			total, len(addrs), related, len(relAddrs))
+	}
 	var devs []*Device
 	for _, d := range found {
 		if opts.Filter == nil || opts.Filter(d) {
