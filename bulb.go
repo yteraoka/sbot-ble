@@ -121,7 +121,7 @@ func runBulb(opts *options, args []string) error {
 	})
 }
 
-var bulbKind = deviceKind{typ: bulb.DeviceType, cmd: "bulb", label: "電球"}
+var bulbKind = deviceKind{types: bulb.DeviceTypes, cmd: "bulb", label: "電球"}
 
 func bulbScan(opts *options) error {
 	devs, err := scanDevices(opts, bulbKind)

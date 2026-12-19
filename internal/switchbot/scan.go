@@ -28,6 +28,9 @@ var (
 	}
 
 	adapter = bluetooth.DefaultAdapter
+
+	// scanFunc は OS ごとのスキャン処理。テストで差し替える。
+	scanFunc = rawScan
 )
 
 // Enable は Bluetooth アダプタを有効化する。最初に一度呼ぶ。
@@ -89,11 +92,17 @@ type ScanOptions struct {
 	Filter func(*Device) bool
 	// Done が true を返したら Timeout 前でもスキャンを終える。
 	Done func(*Device) bool
+	// OnUpdate が nil でなければ、Filter を通るデバイスのアドバタイズを受信するたびに呼ぶ。
+	// 呼び出し中はスキャンの内部ロックを持っているので、すぐに戻ること。
+	OnUpdate func(*Device)
+	// Stop が閉じられたらスキャンを終える。nil なら使わない。
+	Stop <-chan struct{}
 	// Debug が nil でなければ、受信した SwitchBot のアドバタイズを書き出す。
 	Debug io.Writer
 }
 
 // Scan は SwitchBot デバイスを探して MAC 順に返す。
+// Timeout が 0 なら、Done か Stop で止めるまで続ける。
 //
 // ADV_IND (Manufacturer Data) と SCAN_RSP (Service Data) は別イベントで
 // 届くことがあるので、アドレスごとにまとめる。
@@ -106,10 +115,23 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 		stopCh   = make(chan struct{})
 	)
 	stop := func() { once.Do(func() { close(stopCh) }) }
-	timer := time.AfterFunc(opts.Timeout, stop)
-	defer timer.Stop()
+	if opts.Timeout > 0 {
+		timer := time.AfterFunc(opts.Timeout, stop)
+		defer timer.Stop()
+	}
+	if opts.Stop != nil {
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			select {
+			case <-opts.Stop:
+				stop()
+			case <-done:
+			}
+		}()
+	}
 
-	err := rawScan(stopCh, func(ev advEvent) {
+	err := scanFunc(stopCh, func(ev advEvent) {
 		var svc, mfr []byte
 		related := false
 		for _, sd := range ev.ServiceData {
@@ -158,6 +180,9 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 		}
 		if len(mfr) > 0 {
 			dev.ManufacturerData = append([]byte(nil), mfr...)
+		}
+		if opts.OnUpdate != nil && dev.Type != 0 && (opts.Filter == nil || opts.Filter(dev)) {
+			opts.OnUpdate(dev)
 		}
 		if opts.Done != nil && dev.Type != 0 && opts.Done(dev) {
 			stop()

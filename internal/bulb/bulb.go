@@ -8,8 +8,8 @@ import (
 	"fmt"
 )
 
-// DeviceType は Service Data 上の Color Bulb のデバイス種別。
-const DeviceType = 'u'
+// DeviceTypes は Service Data 上の Color Bulb のデバイス種別 (u: 通常, U: ペアリングモード)。
+const DeviceTypes = "uU"
 
 // 色温度 (K) の範囲。
 const (

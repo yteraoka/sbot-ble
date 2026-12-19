@@ -24,7 +24,7 @@ Commands:
 Flags:
 `
 
-var botKind = deviceKind{typ: bot.DeviceType, cmd: "bot", label: "Bot"}
+var botKind = deviceKind{types: string(rune(bot.DeviceType)), cmd: "bot", label: "Bot"}
 
 func runBot(opts *options, args []string) error {
 	fs := flag.NewFlagSet("sbot-ble bot", flag.ContinueOnError)
