@@ -70,6 +70,17 @@ func TestParseCO2(t *testing.T) {
 	if r.CO2 != 850 || r.Battery != -1 {
 		t.Errorf("unexpected: %+v", r)
 	}
+	// 種別コード 0x15 も Meter Pro CO2
+	r, _ = Parse(0x15, nil, mfr)
+	if r.CO2 != 850 {
+		t.Errorf("0x15: unexpected: %+v", r)
+	}
+	// 仕様の上限 9999ppm を超える値は捨てる
+	spike := mustHex(t, "aabbccddeeff"+"0000"+"00"+"96"+"32"+"0000"+"ffff")
+	r, _ = Parse('5', nil, spike)
+	if r.CO2 != 0 {
+		t.Errorf("spike should be ignored: %+v", r)
+	}
 	// Pro CO2 以外では CO2 を読まない
 	r, _ = Parse('4', nil, mfr)
 	if r.CO2 != 0 {
@@ -80,5 +91,14 @@ func TestParseCO2(t *testing.T) {
 func TestParseTooShort(t *testing.T) {
 	if _, ok := Parse('T', mustHex(t, "540064"), nil); ok {
 		t.Error("expected failure")
+	}
+}
+
+func TestModel(t *testing.T) {
+	for typ, want := range map[byte]string{'T': "Meter", 'I': "Meter Plus", 'w': "Outdoor Meter",
+		'4': "Meter Pro", 0x14: "Meter Pro", '5': "Meter Pro CO2", 0x15: "Meter Pro CO2"} {
+		if got := Model(typ); got != want {
+			t.Errorf("%q: got %q, want %q", typ, got, want)
+		}
 	}
 }

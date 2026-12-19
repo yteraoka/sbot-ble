@@ -10,10 +10,15 @@ import (
 )
 
 // DeviceTypes は Service Data 上の温湿度計のデバイス種別。
-// T/t: Meter, i/I: Meter Plus, w/W: 防水温湿度計, 4: Meter Pro, 5: Meter Pro CO2
-const DeviceTypes = "TtiIwW45"
+// T/t: Meter, i/I: Meter Plus, w/W: 防水温湿度計, 4/0x14: Meter Pro, 5/0x15: Meter Pro CO2
+//
+// 0x14 と 0x15 は公式ドキュメントの一覧にないが、pySwitchbot が同じ機種として扱っている。
+const DeviceTypes = "TtiIwW4\x145\x15"
 
-const typeProCO2 = '5'
+// maxCO2 は CO2 センサーの仕様上の上限 (ppm)。これを超える値は読み取りの誤りとして捨てる (pySwitchbot と同じ)。
+const maxCO2 = 9999
+
+func isProCO2(typ byte) bool { return typ == '5' || typ == 0x15 }
 
 // Reading は温湿度計の測定値。
 type Reading struct {
@@ -35,7 +40,7 @@ type Reading struct {
 //	[0] bit3-0=温度の小数 (0.1℃), [1] bit7=符号 (1 で正) bit6-0=温度の整数,
 //	[2] bit7=表示単位 (1 で ℉) bit6-0=湿度 (%)
 //
-// 電池残量は Service Data の [2] bit6-0、CO2 は Manufacturer Data の [13:15] (big endian)。
+// 電池残量は Service Data の [2] bit6-0、CO2 は Manufacturer Data の [13:15] (big endian, 9999ppm 以下のみ)。
 func Parse(typ byte, svc, mfr []byte) (Reading, bool) {
 	var th []byte
 	switch {
@@ -61,8 +66,10 @@ func Parse(typ byte, svc, mfr []byte) (Reading, bool) {
 	if len(svc) >= 3 {
 		r.Battery = int(svc[2] & 0x7F)
 	}
-	if typ == typeProCO2 && len(mfr) >= 15 {
-		r.CO2 = int(mfr[13])<<8 | int(mfr[14])
+	if isProCO2(typ) && len(mfr) >= 15 {
+		if co2 := int(mfr[13])<<8 | int(mfr[14]); co2 <= maxCO2 {
+			r.CO2 = co2
+		}
 	}
 	return r, true
 }
@@ -94,9 +101,9 @@ func Model(typ byte) string {
 		return "Meter Plus"
 	case 'w', 'W':
 		return "Outdoor Meter"
-	case '4':
+	case '4', 0x14:
 		return "Meter Pro"
-	case typeProCO2:
+	case '5', 0x15:
 		return "Meter Pro CO2"
 	default:
 		return fmt.Sprintf("unknown(%q)", typ)

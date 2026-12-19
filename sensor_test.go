@@ -81,7 +81,7 @@ func TestDeviceKindTypes(t *testing.T) {
 		want bool
 	}{
 		{plugKind, 'g', true}, {plugKind, 'J', true}, {plugKind, 'u', false},
-		{meterSensor.kind, 'T', true}, {meterSensor.kind, '5', true}, {meterSensor.kind, 'S', false},
+		{meterSensor.kind, 'T', true}, {meterSensor.kind, '5', true}, {meterSensor.kind, 0x15, true}, {meterSensor.kind, 0x14, true}, {meterSensor.kind, 'S', false},
 		{motionSensor.kind, 's', true}, {bulbKind, 'U', true}, {botKind, 'H', true}, {botKind, 0, false},
 	}
 	for _, c := range cases {
