@@ -4,18 +4,21 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/yteraoka/sbot-ble/internal/switchbot"
 )
 
 // deviceKind はサブコマンドで扱うデバイスの種類。
 type deviceKind struct {
-	typ   byte   // Service Data のデバイス種別
-	cmd   string // サブコマンド名 (bulb, bot)
+	types string // Service Data のデバイス種別 (1 文字ずつ)
+	cmd   string // サブコマンド名 (bulb, bot など)
 	label string // 表示名
 }
 
-func (k deviceKind) is(d *switchbot.Device) bool { return d.Type == k.typ }
+func (k deviceKind) is(d *switchbot.Device) bool {
+	return d.Type != 0 && strings.IndexByte(k.types, d.Type) >= 0
+}
 
 // scanDevices は k の種類のデバイスをすべて探す。1 台もなければエラー。
 func scanDevices(opts *options, k deviceKind) ([]*switchbot.Device, error) {
@@ -23,9 +26,10 @@ func scanDevices(opts *options, k deviceKind) ([]*switchbot.Device, error) {
 		return nil, err
 	}
 	devs, err := switchbot.Scan(switchbot.ScanOptions{
-		Timeout: opts.scan,
-		Filter:  k.is,
-		Debug:   opts.debugWriter(),
+		Timeout:  opts.scan,
+		Filter:   k.is,
+		Debug:    opts.debugWriter(),
+		DebugAll: opts.debugAll,
 	})
 	if err != nil {
 		return nil, err
@@ -45,9 +49,10 @@ func findDevices(opts *options, k deviceKind, target string) ([]*switchbot.Devic
 		return k.is(d) && (target == "all" || d.Matches(target))
 	}
 	so := switchbot.ScanOptions{
-		Timeout: opts.scan,
-		Filter:  match,
-		Debug:   opts.debugWriter(),
+		Timeout:  opts.scan,
+		Filter:   match,
+		Debug:    opts.debugWriter(),
+		DebugAll: opts.debugAll,
 	}
 	if target != "all" {
 		so.Done = match // 目的のデバイスが見つかったらすぐ打ち切る

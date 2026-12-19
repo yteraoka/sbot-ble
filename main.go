@@ -23,6 +23,10 @@ type options struct {
 	scan    time.Duration
 	timeout time.Duration
 	debug   bool
+	// debugAll は SwitchBot 以外のアドバタイズも表示する。
+	debugAll bool
+	// scanSet はデバイス名より前で -scan が指定されたか。
+	scanSet bool
 }
 
 func defaultOptions() options {
@@ -35,10 +39,11 @@ func (o *options) register(fs *flag.FlagSet) {
 	fs.DurationVar(&o.scan, "scan", o.scan, "スキャン時間")
 	fs.DurationVar(&o.timeout, "timeout", o.timeout, "接続・応答待ちのタイムアウト")
 	fs.BoolVar(&o.debug, "debug", o.debug, "受信した SwitchBot のアドバタイズを stderr に表示")
+	fs.BoolVar(&o.debugAll, "debug-all", o.debugAll, "SwitchBot 以外も含め、受信したすべてのアドバタイズを stderr に表示")
 }
 
 func (o *options) debugWriter() io.Writer {
-	if o.debug {
+	if o.debug || o.debugAll {
 		return os.Stderr
 	}
 	return nil
@@ -49,6 +54,9 @@ const usage = `Usage: sbot-ble [flags] <device> <command> [args]
 Devices:
   bulb      スマート電球 (Color Bulb)
   bot       ボタンを押す Bot
+  plug      プラグミニ
+  meter     温湿度計 (Meter / Plus / Pro / Pro CO2 / 防水)
+  motion    人感センサー
   version   バージョンを表示
 
 "sbot-ble <device> -h" で各デバイスのコマンドを表示します。
@@ -79,6 +87,11 @@ func run(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "scan" {
+			opts.scanSet = true
+		}
+	})
 	if fs.NArg() == 0 {
 		fs.Usage()
 		return errUsage
@@ -89,6 +102,12 @@ func run(args []string) error {
 		return runBulb(&opts, fs.Args()[1:])
 	case "bot":
 		return runBot(&opts, fs.Args()[1:])
+	case "plug":
+		return runPlug(&opts, fs.Args()[1:])
+	case "meter":
+		return runMeter(&opts, fs.Args()[1:])
+	case "motion":
+		return runMotion(&opts, fs.Args()[1:])
 	case "version":
 		fmt.Println(getVersion())
 		return nil

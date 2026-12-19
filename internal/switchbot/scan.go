@@ -28,6 +28,9 @@ var (
 	}
 
 	adapter = bluetooth.DefaultAdapter
+
+	// scanFunc は OS ごとのスキャン処理。テストで差し替える。
+	scanFunc = rawScan
 )
 
 // Enable は Bluetooth アダプタを有効化する。最初に一度呼ぶ。
@@ -89,11 +92,19 @@ type ScanOptions struct {
 	Filter func(*Device) bool
 	// Done が true を返したら Timeout 前でもスキャンを終える。
 	Done func(*Device) bool
+	// OnUpdate が nil でなければ、Filter を通るデバイスのアドバタイズを受信するたびに呼ぶ。
+	// 呼び出し中はスキャンの内部ロックを持っているので、すぐに戻ること。
+	OnUpdate func(*Device)
+	// Stop が閉じられたらスキャンを終える。nil なら使わない。
+	Stop <-chan struct{}
 	// Debug が nil でなければ、受信した SwitchBot のアドバタイズを書き出す。
 	Debug io.Writer
+	// DebugAll が true なら、SwitchBot 以外のアドバタイズも Debug に書き出す。
+	DebugAll bool
 }
 
 // Scan は SwitchBot デバイスを探して MAC 順に返す。
+// Timeout が 0 なら、Done か Stop で止めるまで続ける。
 //
 // ADV_IND (Manufacturer Data) と SCAN_RSP (Service Data) は別イベントで
 // 届くことがあるので、アドレスごとにまとめる。
@@ -102,35 +113,62 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 		mu       sync.Mutex
 		found    = map[string]*Device{}
 		lastDump = map[string]string{}
-		once     sync.Once
-		stopCh   = make(chan struct{})
+		// デバッグ用の集計: 受信したアドバタイズの数と送信元アドレス
+		total, related = 0, 0
+		addrs          = map[string]bool{}
+		relCounts      = map[string]int{}
+		once           sync.Once
+		stopCh         = make(chan struct{})
 	)
 	stop := func() { once.Do(func() { close(stopCh) }) }
-	timer := time.AfterFunc(opts.Timeout, stop)
-	defer timer.Stop()
+	if opts.Timeout > 0 {
+		timer := time.AfterFunc(opts.Timeout, stop)
+		defer timer.Stop()
+	}
+	if opts.Stop != nil {
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			select {
+			case <-opts.Stop:
+				stop()
+			case <-done:
+			}
+		}()
+	}
 
-	err := rawScan(stopCh, func(ev advEvent) {
+	err := scanFunc(stopCh, func(ev advEvent) {
 		var svc, mfr []byte
-		related := false
+		isSwitchBot := false
 		for _, sd := range ev.ServiceData {
 			for _, u := range serviceDataUUIDs {
 				if sd.UUID == u {
-					svc, related = sd.Data, true
+					svc, isSwitchBot = sd.Data, true
 				}
 			}
 		}
 		for _, md := range ev.ManufacturerData {
 			if md.CompanyID == CompanyID {
-				mfr, related = md.Data, true
+				mfr, isSwitchBot = md.Data, true
 			}
 		}
-		if !related {
-			return
-		}
-
 		key := ev.Address.String()
 		mu.Lock()
 		defer mu.Unlock()
+		total++
+		addrs[key] = true
+		if !isSwitchBot {
+			if opts.Debug != nil && opts.DebugAll {
+				d := fmt.Sprintf("name=%q other%s", ev.Name, formatAdv(ev))
+				if lastDump[key] != d {
+					lastDump[key] = d
+					_, _ = fmt.Fprintf(opts.Debug, "[debug] %s rssi=%d %s\n", key, ev.RSSI, d)
+				}
+			}
+			return
+		}
+		related++
+		relCounts[key]++
 
 		if opts.Debug != nil {
 			d := fmt.Sprintf("name=%q svc=%x mfr=%x", ev.Name, svc, mfr)
@@ -159,6 +197,9 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 		if len(mfr) > 0 {
 			dev.ManufacturerData = append([]byte(nil), mfr...)
 		}
+		if opts.OnUpdate != nil && dev.Type != 0 && (opts.Filter == nil || opts.Filter(dev)) {
+			opts.OnUpdate(dev)
+		}
 		if opts.Done != nil && dev.Type != 0 && opts.Done(dev) {
 			stop()
 		}
@@ -169,6 +210,19 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 
 	mu.Lock()
 	defer mu.Unlock()
+	if opts.Debug != nil {
+		_, _ = fmt.Fprintf(opts.Debug, "[debug] 受信したアドバタイズ: 全体 %d 件 (%d 台), SwitchBot %d 件 (%d 台)\n",
+			total, len(addrs), related, len(relCounts))
+		keys := make([]string, 0, len(relCounts))
+		for k := range relCounts {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			d := found[k]
+			_, _ = fmt.Fprintf(opts.Debug, "[debug]   %s %s type=%q %d 件\n", k, d.MAC(), d.Type, relCounts[k])
+		}
+	}
 	var devs []*Device
 	for _, d := range found {
 		if opts.Filter == nil || opts.Filter(d) {
@@ -177,4 +231,16 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 	}
 	sort.Slice(devs, func(i, j int) bool { return devs[i].MAC() < devs[j].MAC() })
 	return devs, nil
+}
+
+// formatAdv は SwitchBot 以外のアドバタイズの中身を " svc[uuid]=hex mfr[id]=hex" の形で返す。
+func formatAdv(ev advEvent) string {
+	var b strings.Builder
+	for _, sd := range ev.ServiceData {
+		fmt.Fprintf(&b, " svc[%s]=%x", sd.UUID, sd.Data)
+	}
+	for _, md := range ev.ManufacturerData {
+		fmt.Fprintf(&b, " mfr[%04x]=%x", md.CompanyID, md.Data)
+	}
+	return b.String()
 }
