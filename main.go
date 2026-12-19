@@ -49,6 +49,9 @@ const usage = `Usage: sbot-ble [flags] <device> <command> [args]
 Devices:
   bulb      スマート電球 (Color Bulb)
   bot       ボタンを押す Bot
+  plug      プラグミニ
+  meter     温湿度計 (Meter / Plus / Pro / Pro CO2 / 防水)
+  motion    人感センサー
   version   バージョンを表示
 
 "sbot-ble <device> -h" で各デバイスのコマンドを表示します。
@@ -89,6 +92,12 @@ func run(args []string) error {
 		return runBulb(&opts, fs.Args()[1:])
 	case "bot":
 		return runBot(&opts, fs.Args()[1:])
+	case "plug":
+		return runPlug(&opts, fs.Args()[1:])
+	case "meter":
+		return runMeter(&opts, fs.Args()[1:])
+	case "motion":
+		return runMotion(&opts, fs.Args()[1:])
 	case "version":
 		fmt.Println(getVersion())
 		return nil

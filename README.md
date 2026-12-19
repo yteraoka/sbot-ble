@@ -7,6 +7,9 @@ SwitchBot のクラウド API やトークンは使わず、近くにあるデ�
 
 - スマート電球 (Color Bulb): `sbot-ble bulb`
 - ボタンを押す Bot: `sbot-ble bot`
+- プラグミニ (US / JP): `sbot-ble plug`
+- 温湿度計 (温湿度計 / プラス / Pro / Pro CO2 / 防水温湿度計): `sbot-ble meter`
+- 人感センサー: `sbot-ble motion`
 
 ## インストール
 
@@ -82,9 +85,50 @@ sbot-ble bot off AA:BB:CC:DD:EE:FF      # OFF にする (スイッチモード)
 SBOT_BLE_BOT_PASSWORD=xxxx sbot-ble bot press AA:BB:CC:DD:EE:FF
 ```
 
+### プラグミニ
+
+```sh
+sbot-ble plug scan                      # 一覧表示 (ON/OFF・消費電力)
+sbot-ble plug status all                # ON/OFF と消費電力を取得
+sbot-ble plug on  AA:BB:CC:DD:EE:FF     # ON にする
+sbot-ble plug off AA:BB:CC:DD:EE:FF     # OFF にする
+sbot-ble plug toggle AA:BB:CC:DD:EE:FF  # ON/OFF を切り替える
+```
+
+### 温湿度計
+
+```sh
+sbot-ble meter scan                     # 測定値を一覧表示
+sbot-ble meter status AA:BB:CC:DD:EE:FF # 1 台の測定値を表示
+sbot-ble meter watch                    # 測定値が変わるたびに表示 (Ctrl+C で終了)
+sbot-ble meter -json scan               # 1 台 1 行の JSON で出力
+```
+
+```text
+AA:BB:CC:DD:EE:FF  rssi=-61  model="Meter Pro CO2"  temp=23.5°C humidity=45% co2=850ppm battery=90%
+{"battery":90,"co2_ppm":850,"fahrenheit_display":false,"humidity":45,"mac":"aa:bb:cc:dd:ee:ff","model":"Meter Pro CO2","rssi":-61,"temperature_c":23.5,"time":"2026-12-19T09:00:00Z"}
+```
+
+温度は本体の表示設定 (℃ / ℉) にかかわらず ℃ で表示します。
+
+### 人感センサー
+
+```sh
+sbot-ble motion scan                    # 状態を一覧表示
+sbot-ble motion status AA:BB:CC:DD:EE:FF
+sbot-ble motion watch                   # 動きの有無・明るさが変わるたびに表示 (Ctrl+C で終了)
+sbot-ble motion -json watch             # JSON で出力 (ほかのプログラムに渡す用)
+```
+
+```text
+AA:BB:CC:DD:EE:FF  rssi=-70  motion=yes last_motion=3s ago light=bright battery=90%
+```
+
+温湿度計と人感センサーは接続せず、デバイスが発信しているアドバタイズから値を読みます。値は数秒〜数十秒おきに更新されるため、`watch` で変化が表示されるまで少し遅れることがあります。
+
 ### 共通
 
-`<MAC>` には `scan` で表示された MAC アドレスを指定します。`all` を指定すると、スキャンで見つかった電球すべてが対象になります。
+`<MAC>` には `scan` で表示された MAC アドレスを指定します。`all` を指定すると、スキャンで見つかったその種類のデバイスすべてが対象になります。
 
 ### フラグ
 
@@ -93,6 +137,7 @@ SBOT_BLE_BOT_PASSWORD=xxxx sbot-ble bot press AA:BB:CC:DD:EE:FF
 | `-scan` | `5s` | スキャン時間。MAC を指定した場合は見つかった時点で打ち切ります |
 | `-timeout` | `10s` | 接続・応答待ちのタイムアウト |
 | `-debug` | `false` | 受信した SwitchBot のアドバタイズを stderr に表示 |
+| `-json` | `false` | 1 台 1 行の JSON で出力 (`meter` と `motion` のみ) |
 
 フラグは `sbot-ble -scan 10s bulb scan` と `sbot-ble bulb -scan 10s scan` のどちらの位置でも指定できます。
 
@@ -105,7 +150,15 @@ sbot-ble bulb -debug -scan 10s scan
 ```
 
 - `[debug]` の行が出ない: SwitchBot の電波を受信できていません。Bluetooth がオンか、デバイスとの距離を確認してください
-- `type='u'` の行があれば Color Bulb、`type='H'` の行があれば Bot です
+- `type=` の値でデバイスの種類がわかります
+
+| type | デバイス |
+|---|---|
+| `u` `U` | 電球 |
+| `H` | Bot |
+| `g` `G` `j` `J` | プラグミニ |
+| `T` `t` `i` `I` `w` `W` `4` `5` | 温湿度計 |
+| `S` `s` | 人感センサー |
 
 ## セキュリティ上の注意
 
@@ -113,10 +166,12 @@ SwitchBot の電球と、パスワードを設定していない Bot は、BLE �
 
 ## 実装メモ
 
-- プロトコル仕様: [OpenWonderLabs/SwitchBotAPI-BLE](https://github.com/OpenWonderLabs/SwitchBotAPI-BLE/blob/latest/devicetypes/colorbulb.md)
+- プロトコル仕様: [OpenWonderLabs/SwitchBotAPI-BLE](https://github.com/OpenWonderLabs/SwitchBotAPI-BLE)
 - BLE ライブラリ: [tinygo.org/x/bluetooth](https://github.com/tinygo-org/bluetooth)
 - Windows ではライブラリが Service Data を返さないため、スキャンだけ WinRT の `BluetoothLEAdvertisementWatcher` を直接使っています (`internal/switchbot/scan_windows.go`)
 - Bot のパスワード付きコマンドの形式 (`57 1x` + パスワードの CRC32) は公式ドキュメントに記載がないため、pySwitchbot に合わせています
+- プラグミニの消費電力の単位と Wi-Fi の電波強度の符号は公式ドキュメントに記載がないため、pySwitchbot と同じく 0.1W 単位・負の dBm として扱っています。`toggle` のコマンドも公式ドキュメントの表が崩れているため、表から読み取った値 (pySwitchbot と同じ) を使っています
+- 温湿度計の 0℃ 未満の温度の表し方 (符号と小数部の組み合わせ) は公式ドキュメントに記載がないため、pySwitchbot に合わせています
 - 色温度コマンドの値の表し方は公式ドキュメントに記載がないため、[pySwitchbot](https://github.com/sblibs/pySwitchbot) に合わせて kelvin を 2 バイト big endian で送っています
 
 ## License
