@@ -99,6 +99,8 @@ type ScanOptions struct {
 	Stop <-chan struct{}
 	// Debug が nil でなければ、受信した SwitchBot のアドバタイズを書き出す。
 	Debug io.Writer
+	// DebugAll が true なら、SwitchBot 以外のアドバタイズも Debug に書き出す。
+	DebugAll bool
 }
 
 // Scan は SwitchBot デバイスを探して MAC 順に返す。
@@ -146,11 +148,20 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 				mfr, related = md.Data, true
 			}
 		}
+		key := ev.Address.String()
 		if !related {
+			if opts.Debug != nil && opts.DebugAll {
+				mu.Lock()
+				defer mu.Unlock()
+				d := fmt.Sprintf("name=%q other%s", ev.Name, formatAdv(ev))
+				if lastDump[key] != d {
+					lastDump[key] = d
+					_, _ = fmt.Fprintf(opts.Debug, "[debug] %s rssi=%d %s\n", key, ev.RSSI, d)
+				}
+			}
 			return
 		}
 
-		key := ev.Address.String()
 		mu.Lock()
 		defer mu.Unlock()
 
@@ -202,4 +213,16 @@ func Scan(opts ScanOptions) ([]*Device, error) {
 	}
 	sort.Slice(devs, func(i, j int) bool { return devs[i].MAC() < devs[j].MAC() })
 	return devs, nil
+}
+
+// formatAdv は SwitchBot 以外のアドバタイズの中身を " svc[uuid]=hex mfr[id]=hex" の形で返す。
+func formatAdv(ev advEvent) string {
+	var b strings.Builder
+	for _, sd := range ev.ServiceData {
+		fmt.Fprintf(&b, " svc[%s]=%x", sd.UUID, sd.Data)
+	}
+	for _, md := range ev.ManufacturerData {
+		fmt.Fprintf(&b, " mfr[%04x]=%x", md.CompanyID, md.Data)
+	}
+	return b.String()
 }

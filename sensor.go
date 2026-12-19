@@ -79,9 +79,10 @@ func (s sensor) scan(opts *options, target string, out sensorPrinter) error {
 	}
 	match := s.matches(target)
 	so := switchbot.ScanOptions{
-		Timeout: opts.scan,
-		Filter:  match,
-		Debug:   opts.debugWriter(),
+		Timeout:  opts.scan,
+		Filter:   match,
+		Debug:    opts.debugWriter(),
+		DebugAll: opts.debugAll,
 	}
 	if target != "all" {
 		// 目的のデバイスの値が読めたらすぐ打ち切る
@@ -120,9 +121,10 @@ func (s sensor) watch(opts *options, target string, out sensorPrinter) error {
 		fmt.Fprintf(os.Stderr, "%sの状態を監視しています (Ctrl+C で終了)\n", s.kind.label)
 	}
 	_, err := switchbot.Scan(switchbot.ScanOptions{
-		Filter: s.matches(target),
-		Debug:  opts.debugWriter(),
-		Stop:   ctx.Done(),
+		Filter:   s.matches(target),
+		Debug:    opts.debugWriter(),
+		DebugAll: opts.debugAll,
+		Stop:     ctx.Done(),
 		OnUpdate: func(d *switchbot.Device) {
 			st, ok := s.parse(d)
 			if !ok || last[d.MAC()] == st.Key() {

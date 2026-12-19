@@ -23,6 +23,8 @@ type options struct {
 	scan    time.Duration
 	timeout time.Duration
 	debug   bool
+	// debugAll は SwitchBot 以外のアドバタイズも表示する。
+	debugAll bool
 }
 
 func defaultOptions() options {
@@ -35,10 +37,11 @@ func (o *options) register(fs *flag.FlagSet) {
 	fs.DurationVar(&o.scan, "scan", o.scan, "スキャン時間")
 	fs.DurationVar(&o.timeout, "timeout", o.timeout, "接続・応答待ちのタイムアウト")
 	fs.BoolVar(&o.debug, "debug", o.debug, "受信した SwitchBot のアドバタイズを stderr に表示")
+	fs.BoolVar(&o.debugAll, "debug-all", o.debugAll, "SwitchBot 以外も含め、受信したすべてのアドバタイズを stderr に表示")
 }
 
 func (o *options) debugWriter() io.Writer {
-	if o.debug {
+	if o.debug || o.debugAll {
 		return os.Stderr
 	}
 	return nil

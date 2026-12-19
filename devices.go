@@ -26,9 +26,10 @@ func scanDevices(opts *options, k deviceKind) ([]*switchbot.Device, error) {
 		return nil, err
 	}
 	devs, err := switchbot.Scan(switchbot.ScanOptions{
-		Timeout: opts.scan,
-		Filter:  k.is,
-		Debug:   opts.debugWriter(),
+		Timeout:  opts.scan,
+		Filter:   k.is,
+		Debug:    opts.debugWriter(),
+		DebugAll: opts.debugAll,
 	})
 	if err != nil {
 		return nil, err
@@ -48,9 +49,10 @@ func findDevices(opts *options, k deviceKind, target string) ([]*switchbot.Devic
 		return k.is(d) && (target == "all" || d.Matches(target))
 	}
 	so := switchbot.ScanOptions{
-		Timeout: opts.scan,
-		Filter:  match,
-		Debug:   opts.debugWriter(),
+		Timeout:  opts.scan,
+		Filter:   match,
+		Debug:    opts.debugWriter(),
+		DebugAll: opts.debugAll,
 	}
 	if target != "all" {
 		so.Done = match // 目的のデバイスが見つかったらすぐ打ち切る

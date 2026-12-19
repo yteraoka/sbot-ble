@@ -1,6 +1,7 @@
 package switchbot
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -96,5 +97,29 @@ func TestScanDoneStopsEarly(t *testing.T) {
 	}
 	if time.Since(start) > time.Second {
 		t.Error("Done should stop the scan before the timeout")
+	}
+}
+
+// DebugAll なら SwitchBot 以外のアドバタイズも書き出し、結果には含めないこと。
+func TestScanDebugAll(t *testing.T) {
+	other := advEvent{Address: testAddr, Name: "x", ManufacturerData: []bluetooth.ManufacturerDataElement{{CompanyID: 0x004c, Data: []byte{1, 2}}}}
+	for _, all := range []bool{false, true} {
+		fakeScan(t, []advEvent{other})
+		var buf strings.Builder
+		devs, err := Scan(ScanOptions{Timeout: 10 * time.Millisecond, Debug: &buf, DebugAll: all})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(devs) != 0 {
+			t.Errorf("all=%v: got %d devices", all, len(devs))
+		}
+		got := buf.String()
+		want := ""
+		if all {
+			want = `[debug] 00:00:00:00:00:00 rssi=0 name="x" other mfr[004c]=0102` + "\n"
+		}
+		if got != want {
+			t.Errorf("all=%v: got %q, want %q", all, got, want)
+		}
 	}
 }

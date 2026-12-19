@@ -137,6 +137,7 @@ AA:BB:CC:DD:EE:FF  rssi=-70  motion=yes last_motion=3s ago light=bright battery=
 | `-scan` | `5s` | スキャン時間。MAC を指定した場合は見つかった時点で打ち切ります |
 | `-timeout` | `10s` | 接続・応答待ちのタイムアウト |
 | `-debug` | `false` | 受信した SwitchBot のアドバタイズを stderr に表示 |
+| `-debug-all` | `false` | SwitchBot 以外も含め、受信したすべてのアドバタイズを stderr に表示 |
 | `-json` | `false` | 1 台 1 行の JSON で出力 (`meter` と `motion` のみ) |
 
 フラグは `sbot-ble -scan 10s bulb scan` と `sbot-ble bulb -scan 10s scan` のどちらの位置でも指定できます。
@@ -151,6 +152,12 @@ sbot-ble bulb -debug -scan 10s scan
 
 - `[debug]` の行が出ない: SwitchBot の電波を受信できていません。Bluetooth がオンか、デバイスとの距離を確認してください
 - `type=` の値でデバイスの種類がわかります
+- 目的のデバイスの MAC が出てこない: `-debug-all` で SwitchBot 以外の形式も含めて表示し、その MAC を探してください。SwitchBot 以外の形式の行には `other` と付きます
+
+```sh
+sbot-ble meter -debug-all -scan 30s scan 2>&1 | findstr /i "d1:ce"   # Windows
+sbot-ble meter -debug-all -scan 30s scan 2>&1 | grep -i "d1:ce"      # Linux / macOS
+```
 
 | type | デバイス |
 |---|---|
